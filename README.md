@@ -1,56 +1,46 @@
 # CraftMCP Session Gateway
 
-Cloudflare Worker + Durable Object proxy for CraftMCP. The configured upstream is now Eternium: `http://eternium.playwithbao.com:49791/mcp`.
-
-> **Not deployment-ready.** The gateway's session recovery and streaming behavior still need fixes and testing before connecting it to Eternium.
+Cloudflare Worker + Durable Object gateway for CraftMCP. The configured upstream is Eternium: **http://eternium.playwithbao.com:49791/mcp**.
 
 ## What it does
 
-- Exposes a single Claude MCP endpoint: `/mcp`.
-- Authenticates clients using a separate `BRIDGE_ACCESS_KEY`.
-- Replaces client authorization with CraftMCP's `CRAFTMCP_TOKEN`.
-- Stores initialize parameters for each CraftMCP session in Durable Object storage.
-- When CraftMCP responds with a matching expired-session error (HTTP 400/404/410), initializes a fresh upstream session, sends `notifications/initialized`, then retries the original request once.
-- Does not retry generic errors or responses that don't match the expired-session patterns.
+- Exposes Claude's MCP endpoint at /mcp.
+- Authenticates requests with a separate BRIDGE_ACCESS_KEY, then forwards them using CRAFTMCP_TOKEN.
+- Keeps both credentials in Worker secrets/environment bindings; it does not put either secret in synthetic request headers or Git.
+- For legacy stateful Streamable HTTP sessions, gives the client a stable gateway session ID and stores the matching CraftMCP session ID in Durable Object storage.
+- If CraftMCP rejects an upstream session as expired, initializes a replacement upstream session, sends notifications/initialized, updates the mapping, and retries the original request once. Claude continues using the same gateway session ID.
+- Passes stateless MCP requests through without requiring or minting a session ID.
+- Passes successful response streams through without buffering them. There is no global POST queue; only concurrent recovery attempts for the same expired session are coalesced.
 
-## Important limitations / testing
+## Important protocol and deployment notes
 
-- This is an initial implementation. Confirm CraftMCP's exact expired-session status/body before relying on automatic recovery. If the server uses a different message, add that exact phrase to `STALE_SESSION_PATTERNS`.
-- Streamable HTTP requests with JSON-RPC arrays (batches) are passed through and are not session-repaired.
-- The proxy currently serializes POST handling and may interfere with streaming requests. This must be fixed and validated before deployment.
-- The connection from Worker to Eternium uses plain HTTP. Your CraftMCP token could be exposed on that leg; a private encrypted upstream connection (HTTPS or a tunnel) is still recommended.
-- The configured target is Eternium, but do not deploy/connect it yet. The implementation has known issues and has not been live-tested.
+- MCP protocol revisions through 2025-11-25 support the initialize handshake and optional Streamable HTTP session IDs. The 2026-07-28 revision removes protocol-level sessions and the initialize handshake; requests using that stateless style are passed through as-is. The session repair path is for upstream CraftMCP deployments that still use the legacy stateful handshake.
+- Session repair is best-effort. If CraftMCP cannot create a replacement session or rejects the retry, the gateway returns the original/retry error so the MCP client can perform its normal reconnect flow.
+- Automated tests cover initialization ID translation, expired-session recovery, concurrent recovery, streaming pass-through, DELETE cleanup, and stateless requests. Run them with npm test.
+- The configured Worker-to-Eternium connection currently uses plain HTTP. That means the CraftMCP bearer token is not encrypted on that network leg. Do not treat this as secure against network interception; use an HTTPS endpoint or a private encrypted tunnel before relying on it for sensitive administration.
+- The live BaoHost CraftMCP endpoint has not been tested from this repository. Confirm that CraftMCP actually listens at http://eternium.playwithbao.com:49791/mcp; this must be the MCP listener, not merely the Minecraft Java port.
 
 ## Site icon
 
-- The uploaded pixel-art image is stored at `public/favicon.ico` and is served as the Worker's website favicon.
-- `public/index.html` provides a simple root page. Cloudflare Workers static assets serve these files; `wrangler.toml` routes `/mcp` through the Worker so the MCP endpoint remains unchanged.
-- Claude.ai's custom-connector icon selection is not controlled by this favicon alone. Current community testing reports that Claude may use the favicon for the connector URL's registrable root domain; with a `workers.dev` URL, the platform's `workers.dev` root branding may still be shown instead of this icon.
+- public/favicon.ico is the website favicon.
+- public/index.html is the root page. /mcp is routed through the Worker so the MCP endpoint remains active.
+- A favicon does not guarantee Claude will use it for the connector icon. Claude controls how it resolves remote connector branding, and a workers.dev hostname may not use the endpoint's favicon.
 
 ## Setup
 
-1. Install Node.js (LTS) and Wrangler.
-2. Clone this repo and run `npm install -g wrangler`.
-3. Log in: `wrangler login`.
-4. Create `.dev.vars` locally by copying `.dev.vars.example`, then fill in both secrets. Never commit `.dev.vars`.
-5. Create the Durable Object namespace through Wrangler (the `wrangler.toml` SQLite migration declares the class).
-6. Deploy with `wrangler deploy`.
-7. In Cloudflare Worker settings, add the same secrets `BRIDGE_ACCESS_KEY` and `CRAFTMCP_TOKEN`. Confirm `UPSTREAM_MCP_URL` points to the intended endpoint; it is currently configured for Eternium.
-8. Configure Claude's remote MCP connection to `https://YOUR-WORKER.workers.dev/mcp` and use the gateway key as the bearer token.
+1. Connect this repository's main branch to the Cloudflare Worker named etn.
+2. Leave the build command empty; use npx wrangler deploy as the deploy command and / as the root directory.
+3. Add encrypted Worker secrets named BRIDGE_ACCESS_KEY and CRAFTMCP_TOKEN.
+4. Confirm UPSTREAM_MCP_URL is the actual CraftMCP MCP endpoint. It is currently configured for http://eternium.playwithbao.com:49791/mcp.
+5. Deploy and test with a separate MCP client before relying on the gateway for the main server.
 
 ## Configuration
 
-`UPSTREAM_MCP_URL` is configured in `wrangler.toml`. If your CraftMCP endpoint changes, update it before deployment.
+UPSTREAM_MCP_URL is configured in wrangler.toml.
 
 Secrets:
 
-- `BRIDGE_ACCESS_KEY`: independent, long random gateway key used by Claude.
-- `CRAFTMCP_TOKEN`: CraftMCP's permanent token, stored only in Worker secrets.
+- BRIDGE_ACCESS_KEY: independent random key used by Claude to authenticate to the gateway.
+- CRAFTMCP_TOKEN: CraftMCP's token, stored only as a Cloudflare Worker secret.
 
-## Security notes
-
-- Do not commit real tokens or `.dev.vars`.
-- Do not deploy this untested gateway to Eternium yet.
-- Prefer a private encrypted upstream connection (HTTPS or a private tunnel) over HTTP.
-- The gateway key and CraftMCP token should be distinct.
-- If rotating the CraftMCP token, update the Worker secret and the server token together.
+Never commit real secrets, .dev.vars, or API tokens.
