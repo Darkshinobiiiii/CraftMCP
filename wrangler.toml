@@ -5,6 +5,11 @@ compatibility_date = "2026-11-30"
 [vars]
 UPSTREAM_MCP_URL = "http://eternium.playwithbao.com:49791/mcp"
 
+# Serve the uploaded favicon and site page, while keeping MCP requests in the Worker.
+[assets]
+directory = "./public"
+run_worker_first = ["/mcp", "/mcp/*"]
+
 [[durable_objects.bindings]]
 name = "MCP_SESSION"
 class_name = "McpSessionGateway"
