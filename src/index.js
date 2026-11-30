@@ -4,7 +4,6 @@ const STALE_SESSION_PATTERNS = [
   "expired mcp session",
   "invalid mcp session",
   "unknown mcp session",
-  "invalid session",
   "session expired",
 ];
 
@@ -154,7 +153,7 @@ export class McpSessionGateway {
   }
 
   async isStale(response) {
-    if (response.status !== 400 && response.status !== 404 && response.status !== 410) return false;
+    if (![400, 401, 404, 410].includes(response.status)) return false;
     const text = await response.clone().text();
     const lower = text.toLowerCase();
     return STALE_SESSION_PATTERNS.some((pattern) => lower.includes(pattern));
