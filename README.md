@@ -1,8 +1,8 @@
 # CraftMCP Session Gateway
 
-Cloudflare Worker + Durable Object proxy for the CraftMCP test-server endpoint. It stores CraftMCP initialization parameters and, **only when CraftMCP explicitly reports a stale/expired session**, reinitializes and retries the request once.
+Cloudflare Worker + Durable Object proxy for CraftMCP. The configured upstream is now Eternium: `http://eternium.playwithbao.com:49791/mcp`.
 
-> Test server only. Do not point this at your production Minecraft server without reviewing and testing the gateway first.
+> **Not deployment-ready.** The gateway's session recovery and streaming behavior still need fixes and testing before connecting it to Eternium.
 
 ## What it does
 
@@ -17,9 +17,9 @@ Cloudflare Worker + Durable Object proxy for the CraftMCP test-server endpoint. 
 
 - This is an initial implementation. Confirm CraftMCP's exact expired-session status/body before relying on automatic recovery. If the server uses a different message, add that exact phrase to `STALE_SESSION_PATTERNS`.
 - Streamable HTTP requests with JSON-RPC arrays (batches) are passed through and are not session-repaired.
-- This proxy uses the shared upstream session behavior of the gateway and serializes POST handling. Validate with your MCP client before routine use.
+- The proxy currently serializes POST handling and may interfere with streaming requests. This must be fixed and validated before deployment.
 - The connection from Worker to the current BaoHost test endpoint uses plain HTTP. Your CraftMCP token could be exposed on that leg; use only with your test server and rotate the token. Weekly rotation reduces exposure duration but does not encrypt traffic.
-- This gateway is not intended for Eternium's production server.
+- The configured target is Eternium, but do not deploy/connect it yet. The implementation has known issues and has not been live-tested.
 
 ## Setup
 
@@ -29,7 +29,7 @@ Cloudflare Worker + Durable Object proxy for the CraftMCP test-server endpoint. 
 4. Create `.dev.vars` locally by copying `.dev.vars.example`, then fill in both secrets. Never commit `.dev.vars`.
 5. Create the Durable Object namespace through Wrangler (the `wrangler.toml` SQLite migration declares the class).
 6. Deploy with `wrangler deploy`.
-7. In Cloudflare Worker settings, add the same secrets `BRIDGE_ACCESS_KEY` and `CRAFTMCP_TOKEN`. Confirm `UPSTREAM_MCP_URL` points to your test server only.
+7. In Cloudflare Worker settings, add the same secrets `BRIDGE_ACCESS_KEY` and `CRAFTMCP_TOKEN`. Confirm `UPSTREAM_MCP_URL` points to the intended endpoint; it is currently configured for Eternium.
 8. Configure Claude's remote MCP connection to `https://YOUR-WORKER.workers.dev/mcp` and use the gateway key as the bearer token.
 
 ## Configuration
@@ -44,7 +44,7 @@ Secrets:
 ## Security notes
 
 - Do not commit real tokens or `.dev.vars`.
-- Keep CraftMCP exposed only on the test server.
+- Do not deploy this untested gateway to Eternium yet.
 - Prefer a private encrypted upstream connection (HTTPS or a private tunnel) over HTTP.
 - The gateway key and CraftMCP token should be distinct.
 - If rotating the CraftMCP token, update the Worker secret and the server token together.
