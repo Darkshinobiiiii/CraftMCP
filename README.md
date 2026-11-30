@@ -18,8 +18,14 @@ Cloudflare Worker + Durable Object proxy for CraftMCP. The configured upstream i
 - This is an initial implementation. Confirm CraftMCP's exact expired-session status/body before relying on automatic recovery. If the server uses a different message, add that exact phrase to `STALE_SESSION_PATTERNS`.
 - Streamable HTTP requests with JSON-RPC arrays (batches) are passed through and are not session-repaired.
 - The proxy currently serializes POST handling and may interfere with streaming requests. This must be fixed and validated before deployment.
-- The connection from Worker to the current BaoHost test endpoint uses plain HTTP. Your CraftMCP token could be exposed on that leg; use only with your test server and rotate the token. Weekly rotation reduces exposure duration but does not encrypt traffic.
+- The connection from Worker to Eternium uses plain HTTP. Your CraftMCP token could be exposed on that leg; a private encrypted upstream connection (HTTPS or a tunnel) is still recommended.
 - The configured target is Eternium, but do not deploy/connect it yet. The implementation has known issues and has not been live-tested.
+
+## Site icon
+
+- The uploaded pixel-art image is stored at `public/favicon.ico` and is served as the Worker's website favicon.
+- `public/index.html` provides a simple root page. Cloudflare Workers static assets serve these files; `wrangler.toml` routes `/mcp` through the Worker so the MCP endpoint remains unchanged.
+- Claude.ai's custom-connector icon selection is not controlled by this favicon alone. Current community testing reports that Claude may use the favicon for the connector URL's registrable root domain; with a `workers.dev` URL, the platform's `workers.dev` root branding may still be shown instead of this icon.
 
 ## Setup
 
