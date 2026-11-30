@@ -1,0 +1,14 @@
+name = "etn-mcp-gateway"
+main = "src/index.js"
+compatibility_date = "2026-11-30"
+
+[vars]
+UPSTREAM_MCP_URL = "http://funrn.playwithbao.com:17448/mcp"
+
+[[durable_objects.bindings]]
+name = "MCP_SESSION"
+class_name = "McpSessionGateway"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["McpSessionGateway"]
