@@ -1,0 +1,5 @@
+# Gateway key Claude uses to authenticate to this Worker
+BRIDGE_ACCESS_KEY=replace-with-a-long-random-secret
+
+# CraftMCP's existing permanent token
+CRAFTMCP_TOKEN=replace-with-your-craftmcp-token
