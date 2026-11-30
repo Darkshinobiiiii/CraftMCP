@@ -3,7 +3,7 @@ main = "src/index.js"
 compatibility_date = "2026-11-30"
 
 [vars]
-UPSTREAM_MCP_URL = "http://funrn.playwithbao.com:17448/mcp"
+UPSTREAM_MCP_URL = "http://eternium.playwithbao.com:49791/mcp"
 
 [[durable_objects.bindings]]
 name = "MCP_SESSION"
