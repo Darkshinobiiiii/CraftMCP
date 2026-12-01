@@ -261,7 +261,20 @@ export class McpSessionGateway {
     const upstreamHeaders = new Headers(headers);
     upstreamHeaders.delete(SESSION_HEADER);
     upstreamHeaders.set("mcp-name", toolName);
-    return this.forwardPlus(upstreamHeaders, bodyText, token);
+
+    // The public connector sees a namespaced name; the companion plugin only
+    // knows its own native tool names, so strip the gateway namespace in-body.
+    let forwardedBody = bodyText;
+    try {
+      const rpc = JSON.parse(bodyText);
+      if (rpc?.params && typeof rpc.params === "object") {
+        rpc.params.name = toolName;
+        forwardedBody = JSON.stringify(rpc);
+      }
+    } catch {
+      return new Response("Invalid CraftMCP-Plus tool request", { status: 400 });
+    }
+    return this.forwardPlus(upstreamHeaders, forwardedBody, token);
   }
 
   async forwardPlus(headers, body, token) {
