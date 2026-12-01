@@ -25,12 +25,8 @@ export default {
       return new Response("Gateway is not configured", { status: 500 });
     }
 
-    const authorization = request.headers.get("authorization") || "";
-    const bridgeKey = request.headers.get("x-bridge-key") || "";
-    if (
-      authorization !== "Bearer " + env.BRIDGE_ACCESS_KEY &&
-      bridgeKey !== env.BRIDGE_ACCESS_KEY
-    ) {
+    const apiKey = request.headers.get("x-api-key") || "";
+    if (apiKey !== env.BRIDGE_ACCESS_KEY) {
       return new Response("Unauthorized", { status: 401 });
     }
 
@@ -40,6 +36,7 @@ export default {
     const stub = env.MCP_SESSION.get(id);
     const headers = new Headers(request.headers);
     headers.delete("authorization");
+    headers.delete("x-api-key");
     headers.delete("x-bridge-key");
 
     return stub.fetch(new Request(request, { headers }));
@@ -342,6 +339,7 @@ export class McpSessionGateway {
   async forward(url, craftToken, headers, method, body) {
     const upstreamHeaders = new Headers(headers);
     upstreamHeaders.delete("authorization");
+    upstreamHeaders.delete("x-api-key");
     upstreamHeaders.delete("x-bridge-key");
     upstreamHeaders.set("authorization", "Bearer " + craftToken);
     upstreamHeaders.set(
