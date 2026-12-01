@@ -372,7 +372,8 @@ test("signed plus transfer URLs are proxied without exposing MCP credentials", a
   t.after(() => { globalThis.fetch = originalFetch; });
   let captured;
   globalThis.fetch = async (url, options) => {
-    captured = { url: url.toString(), method: options.method, headers: new Headers(options.headers), body: options.body };
+    const bodyText = options.body ? await new Response(options.body).text() : null;
+    captured = { url: url.toString(), method: options.method, headers: new Headers(options.headers), bodyText };
     return new Response("download-bytes", { status: 200 });
   };
   const response = await worker.fetch(new Request(
@@ -387,6 +388,6 @@ test("signed plus transfer URLs are proxied without exposing MCP credentials", a
   assert.equal(captured.headers.get("x-craftmcp-proxy"), "proxy-secret");
   assert.equal(captured.headers.has("x-api-key"), false);
   assert.equal(captured.headers.has("authorization"), false);
-  assert.equal(captured.body, "payload");
+  assert.equal(captured.bodyText, "payload");
 });
 
