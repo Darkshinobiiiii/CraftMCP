@@ -3,3 +3,11 @@ BRIDGE_ACCESS_KEY=replace-with-a-long-random-secret
 
 # CraftMCP's existing permanent token
 CRAFTMCP_TOKEN=replace-with-your-craftmcp-token
+
+# Optional CraftMCP-Plus companion plugin. Store real values as Worker secrets/vars, never in Git.
+PLUS_MCP_URL=http://replace-with-host-and-allocated-port/mcp
+PLUS_READ_TOKEN=replace-with-plugin-read-only-token
+PLUS_WRITE_TOKEN=replace-with-plugin-read-write-token
+PLUS_PROXY_SECRET=replace-with-plugin-proxy-secret
+# Optional; defaults to X-CraftMCP-Proxy
+PLUS_PROXY_HEADER=X-CraftMCP-Proxy
