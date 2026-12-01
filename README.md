@@ -45,3 +45,22 @@ Secrets:
 - CRAFTMCP_TOKEN: CraftMCP's token, stored only as a Cloudflare Worker secret.
 
 Never commit real secrets, .dev.vars, or API tokens.
+
+
+## Optional CraftMCP-Plus integration
+
+CraftMCP-Plus is a companion Paper/Purpur plugin. It runs its own small MCP endpoint, while this Worker presents its tools inside the same `/mcp` connector as the original CraftMCP service.
+
+1. Install the CraftMCP-Plus JAR on the Paper/Purpur test server and allocate a separate TCP port for its HTTP endpoint (default `25590`). Keep the original CraftMCP port unchanged.
+2. Start the server and run `craftmcpplus credentials` in the server console. Copy the **read-only token**, **read-write token**, and **proxy secret** into Cloudflare Worker secrets. Never commit them to Git.
+3. Set Worker variables/secrets:
+   - `PLUS_MCP_URL`: the plugin endpoint, for example `http://YOUR_SERVER_HOST:ALLOCATED_PORT/mcp`.
+   - `PLUS_READ_TOKEN`: plugin read-only token (secret).
+   - `PLUS_WRITE_TOKEN`: plugin read-write token (secret, optional; omit it to keep all writes disabled).
+   - `PLUS_PROXY_SECRET`: plugin proxy secret (secret).
+   - `PLUS_PROXY_HEADER`: optional header name; defaults to `X-CraftMCP-Proxy`.
+4. Set the plugin's `http.public-base-url` to the HTTPS Worker origin followed by `/plus` (for example `https://YOUR_WORKER_HOST/plus`) to enable signed file-transfer links through the Worker.
+5. The Worker prefixes companion tool names with `craftmcpplus__`. Existing CraftMCP tool names are unchanged. Read-only calls use `PLUS_READ_TOKEN`; file edits, restores, transactions, and uploads use `PLUS_WRITE_TOKEN`.
+6. Test on an isolated Purpur 26.3 server first. Do not expose the read-write token until read-only calls and transfer routing are verified.
+
+The optional integration is disabled unless its URL and read-only token are configured. The original CraftMCP endpoint continues to work without these settings. Transfer URLs are signed and short-lived; the Worker adds the plugin's proxy-secret header and streams transfer bodies. The Worker-to-server connection still uses the URL scheme configured in `PLUS_MCP_URL`; use a trusted encrypted tunnel or HTTPS before sending sensitive credentials over an untrusted network.
