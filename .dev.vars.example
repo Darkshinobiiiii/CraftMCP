@@ -1,4 +1,4 @@
-# Gateway key Claude uses to authenticate to this Worker
+# Gateway key Claude sends in the allowed x-api-key request header (value only; no Bearer prefix)
 BRIDGE_ACCESS_KEY=replace-with-a-long-random-secret
 
 # CraftMCP's existing permanent token
