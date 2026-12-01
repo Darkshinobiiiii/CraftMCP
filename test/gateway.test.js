@@ -288,3 +288,104 @@ test("legacy x-bridge-key and Bearer client authentication are rejected", async 
   }), env);
   assert.equal(bearerResponse.status, 401);
 });
+
+test("tools/list merges CraftMCP-Plus tools under a separate namespace", async (t) => {
+  const { gateway } = makeGateway();
+  gateway.env.PLUS_MCP_URL = "https://plus.example/mcp";
+  gateway.env.PLUS_READ_TOKEN = "plus-read-secret";
+  gateway.env.PLUS_WRITE_TOKEN = "plus-write-secret";
+  gateway.env.PLUS_PROXY_SECRET = "plus-proxy-secret";
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (url, options) => {
+    const headers = new Headers(options.headers);
+    if (url === "https://craftmcp.example/mcp") {
+      assert.equal(headers.get("authorization"), "Bearer server-token");
+      return new Response(JSON.stringify({
+        jsonrpc: "2.0", id: 11, result: { tools: [{ name: "existing_tool", inputSchema: { type: "object" } }] },
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    assert.equal(url, "https://plus.example/mcp");
+    assert.equal(headers.get("x-api-key"), "plus-write-secret");
+    assert.equal(headers.get("x-craftmcp-proxy"), "plus-proxy-secret");
+    assert.equal(headers.has("mcp-session-id"), false);
+    return new Response(JSON.stringify({
+      jsonrpc: "2.0", id: 11, result: { tools: [{ name: "tail_log", description: "Recent log", inputSchema: { type: "object" } }] },
+    }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+
+  const response = await gateway.fetch(request("POST", JSON.stringify({
+    jsonrpc: "2.0", id: 11, method: "tools/list", params: {},
+  }), null, { "mcp-protocol-version": "2026-07-28" }));
+  const rpc = await response.json();
+  assert.deepEqual(rpc.result.tools.map((tool) => tool.name), ["existing_tool", "craftmcpplus__tail_log"]);
+  assert.match(rpc.result.tools[1].description, /^\[CraftMCP-Plus\]/);
+});
+
+test("CraftMCP-Plus read and write calls use separate server-side tokens", async (t) => {
+  const { gateway } = makeGateway();
+  gateway.env.PLUS_MCP_URL = "https://plus.example/mcp";
+  gateway.env.PLUS_READ_TOKEN = "plus-read-secret";
+  gateway.env.PLUS_WRITE_TOKEN = "plus-write-secret";
+  gateway.env.PLUS_PROXY_SECRET = "plus-proxy-secret";
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const seen = [];
+  globalThis.fetch = async (url, options) => {
+    seen.push({ url, headers: new Headers(options.headers), body: JSON.parse(options.body) });
+    return new Response('{"jsonrpc":"2.0","id":12,"result":{"content":[]}}', {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+
+  await gateway.fetch(request("POST", JSON.stringify({
+    jsonrpc: "2.0", id: 12, method: "tools/call", params: { name: "craftmcpplus__tail_log", arguments: {} },
+  }), "client-stable"));
+  await gateway.fetch(request("POST", JSON.stringify({
+    jsonrpc: "2.0", id: 13, method: "tools/call", params: { name: "craftmcpplus__edit_file", arguments: { path: "plugins/a.yml" } },
+  }), "client-stable"));
+
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0].url, "https://plus.example/mcp");
+  assert.equal(seen[0].headers.get("x-api-key"), "plus-read-secret");
+  assert.equal(seen[1].headers.get("x-api-key"), "plus-write-secret");
+  assert.equal(seen[0].headers.get("x-craftmcp-proxy"), "plus-proxy-secret");
+  assert.equal(seen[0].headers.has("mcp-session-id"), false);
+  assert.equal(seen[1].body.params.name, "craftmcpplus__edit_file");
+  assert.equal(seen[1].headers.get("mcp-name"), "edit_file");
+});
+
+test("CraftMCP-Plus write tools are disabled when no write token is configured", async () => {
+  const { gateway } = makeGateway();
+  gateway.env.PLUS_MCP_URL = "https://plus.example/mcp";
+  gateway.env.PLUS_READ_TOKEN = "plus-read-secret";
+  gateway.env.PLUS_PROXY_SECRET = "plus-proxy-secret";
+  const response = await gateway.fetch(request("POST", JSON.stringify({
+    jsonrpc: "2.0", id: 14, method: "tools/call", params: { name: "craftmcpplus__safe_apply", arguments: {} },
+  })));
+  assert.equal(response.status, 403);
+});
+
+test("signed plus transfer URLs are proxied without exposing MCP credentials", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let captured;
+  globalThis.fetch = async (url, options) => {
+    captured = { url: url.toString(), method: options.method, headers: new Headers(options.headers), body: options.body };
+    return new Response("download-bytes", { status: 200 });
+  };
+  const response = await worker.fetch(new Request(
+    "https://gateway.example/plus/transfer/signed-token?x=1",
+    { method: "PUT", headers: { "x-api-key": "client-key", authorization: "Bearer client-token" }, body: "payload" },
+  ), {
+    PLUS_MCP_URL: "https://plus.example/mcp",
+    PLUS_PROXY_SECRET: "proxy-secret",
+  });
+  assert.equal(response.status, 200);
+  assert.equal(captured.url, "https://plus.example/transfer/signed-token?x=1");
+  assert.equal(captured.headers.get("x-craftmcp-proxy"), "proxy-secret");
+  assert.equal(captured.headers.has("x-api-key"), false);
+  assert.equal(captured.headers.has("authorization"), false);
+  assert.equal(captured.body, "payload");
+});
+
