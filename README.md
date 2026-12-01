@@ -5,7 +5,7 @@ Cloudflare Worker + Durable Object gateway for CraftMCP. The configured upstream
 ## What it does
 
 - Exposes Claude's MCP endpoint at /mcp.
-- Authenticates requests with a separate BRIDGE_ACCESS_KEY, then forwards them using CRAFTMCP_TOKEN.
+- Authenticates Claude requests with the Anthropic-allowed `x-api-key` header using BRIDGE_ACCESS_KEY (enter the key value only; no `Bearer` prefix), then forwards requests using the separate CRAFTMCP_TOKEN.
 - Keeps both credentials in Worker secrets/environment bindings; it does not put either secret in synthetic request headers or Git.
 - For legacy stateful Streamable HTTP sessions, gives the client a stable gateway session ID and stores the matching CraftMCP session ID in Durable Object storage.
 - If CraftMCP rejects an upstream session as expired, initializes a replacement upstream session, sends notifications/initialized, updates the mapping, and retries the original request once. Claude continues using the same gateway session ID.
@@ -31,8 +31,9 @@ Cloudflare Worker + Durable Object gateway for CraftMCP. The configured upstream
 1. Connect this repository's main branch to the Cloudflare Worker named etn.
 2. Leave the build command empty; use npx wrangler deploy as the deploy command and / as the root directory.
 3. Add encrypted Worker secrets named BRIDGE_ACCESS_KEY and CRAFTMCP_TOKEN.
-4. Confirm UPSTREAM_MCP_URL is the actual CraftMCP MCP endpoint. It is currently configured for http://eternium.playwithbao.com:49791/mcp.
-5. Deploy and test with a separate MCP client before relying on the gateway for the main server.
+4. In Claude's connector settings, choose **No sign in** and add a Request header named `x-api-key`. Set its value to the exact BRIDGE_ACCESS_KEY secret value, without adding `Bearer `.
+5. Confirm UPSTREAM_MCP_URL is the actual CraftMCP MCP endpoint. It is currently configured for http://eternium.playwithbao.com:49791/mcp.
+6. Deploy and test with a separate MCP client before relying on the gateway for the main server.
 
 ## Configuration
 
@@ -40,7 +41,7 @@ UPSTREAM_MCP_URL is configured in wrangler.toml.
 
 Secrets:
 
-- BRIDGE_ACCESS_KEY: independent random key used by Claude to authenticate to the gateway.
+- BRIDGE_ACCESS_KEY: independent random key Claude sends as the value of the `x-api-key` request header (no `Bearer` prefix).
 - CRAFTMCP_TOKEN: CraftMCP's token, stored only as a Cloudflare Worker secret.
 
 Never commit real secrets, .dev.vars, or API tokens.
