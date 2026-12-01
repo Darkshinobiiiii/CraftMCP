@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { McpSessionGateway } from "../src/index.js";
+import worker, { McpSessionGateway } from "../src/index.js";
 
 class MemoryStorage {
   constructor(initial = {}) {
@@ -223,4 +223,68 @@ test("stateless MCP POST requests pass through without requiring a session", asy
     { "mcp-protocol-version": "2026-07-28" },
   ));
   assert.equal(response.status, 200);
+});
+
+
+test("Claude authenticates with x-api-key only and client credentials are stripped", async () => {
+  let receivedRequest;
+  const env = {
+    BRIDGE_ACCESS_KEY: "gateway-secret",
+    CRAFTMCP_TOKEN: "upstream-secret",
+    UPSTREAM_MCP_URL: "https://craftmcp.example/mcp",
+    MCP_SESSION: {
+      idFromName(name) {
+        assert.equal(name, "craftmcp-session-gateway");
+        return "test-session";
+      },
+      get(id) {
+        assert.equal(id, "test-session");
+        return {
+          async fetch(request) {
+            receivedRequest = request;
+            return new Response("ok", { status: 200 });
+          },
+        };
+      },
+    },
+  };
+
+  const response = await worker.fetch(new Request("https://gateway.example/mcp", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": "gateway-secret",
+      "x-bridge-key": "legacy-header-should-not-be-forwarded",
+      authorization: "Bearer legacy-client-token",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 5, method: "tools/list" }),
+  }), env);
+
+  assert.equal(response.status, 200);
+  assert.equal(receivedRequest.headers.has("x-api-key"), false);
+  assert.equal(receivedRequest.headers.has("x-bridge-key"), false);
+  assert.equal(receivedRequest.headers.has("authorization"), false);
+});
+
+test("legacy x-bridge-key and Bearer client authentication are rejected", async () => {
+  const env = {
+    BRIDGE_ACCESS_KEY: "gateway-secret",
+    CRAFTMCP_TOKEN: "upstream-secret",
+    UPSTREAM_MCP_URL: "https://craftmcp.example/mcp",
+    MCP_SESSION: { idFromName: () => "unused", get: () => ({ fetch: async () => new Response("unexpected") }) },
+  };
+
+  const legacyHeaderResponse = await worker.fetch(new Request("https://gateway.example/mcp", {
+    method: "POST",
+    headers: { "x-bridge-key": "gateway-secret" },
+    body: "{}",
+  }), env);
+  assert.equal(legacyHeaderResponse.status, 401);
+
+  const bearerResponse = await worker.fetch(new Request("https://gateway.example/mcp", {
+    method: "POST",
+    headers: { authorization: "Bearer gateway-secret" },
+    body: "{}",
+  }), env);
+  assert.equal(bearerResponse.status, 401);
 });
