@@ -351,7 +351,8 @@ test("CraftMCP-Plus read and write calls use separate server-side tokens", async
   assert.equal(seen[1].headers.get("x-api-key"), "plus-write-secret");
   assert.equal(seen[0].headers.get("x-craftmcp-proxy"), "plus-proxy-secret");
   assert.equal(seen[0].headers.has("mcp-session-id"), false);
-  assert.equal(seen[1].body.params.name, "craftmcpplus__edit_file");
+  assert.equal(seen[0].body.params.name, "tail_log");
+  assert.equal(seen[1].body.params.name, "edit_file");
   assert.equal(seen[1].headers.get("mcp-name"), "edit_file");
 });
 
