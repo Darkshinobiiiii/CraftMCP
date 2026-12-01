@@ -391,3 +391,34 @@ test("signed plus transfer URLs are proxied without exposing MCP credentials", a
   assert.equal(captured.bodyText, "payload");
 });
 
+
+
+test("new CraftMCP-Plus admin and archive write tools use the read-write token", async (t) => {
+  const { gateway } = makeGateway();
+  gateway.env.PLUS_MCP_URL = "https://plus.example/mcp";
+  gateway.env.PLUS_READ_TOKEN = "plus-read-secret";
+  gateway.env.PLUS_WRITE_TOKEN = "plus-write-secret";
+  gateway.env.PLUS_PROXY_SECRET = "plus-proxy-secret";
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const routed = [];
+  globalThis.fetch = async (_url, options) => {
+    routed.push({ token: new Headers(options.headers).get("x-api-key"), body: JSON.parse(options.body) });
+    return new Response('{"jsonrpc":"2.0","id":90,"result":{"content":[]}}', {
+      status: 200, headers: { "content-type": "application/json" },
+    });
+  };
+  const names = [
+    "manage_plugin", "schedule_command", "cancel_scheduled_command", "schedule_restart",
+    "cancel_restart", "spark_profiler", "create_archive", "extract_archive",
+  ];
+  for (const [index, name] of names.entries()) {
+    await gateway.fetch(request("POST", JSON.stringify({
+      jsonrpc: "2.0", id: 90 + index, method: "tools/call",
+      params: { name: "craftmcpplus__" + name, arguments: {} },
+    }), "stable-session"));
+  }
+  assert.equal(routed.length, names.length);
+  for (const call of routed) assert.equal(call.token, "plus-write-secret");
+  assert.deepEqual(routed.map((call) => call.body.params.name), names);
+});
