@@ -1,7 +1,11 @@
 const SESSION_HEADER = "mcp-session-id";
 const PROTOCOL_HEADER = "mcp-protocol-version";
 const PLUS_TOOL_PREFIX = "craftmcpplus__";
-const PLUS_WRITE_TOOLS = new Set(["edit_file", "restore_backup", "safe_apply", "confirm_apply", "create_upload_link"]);
+const PLUS_WRITE_TOOLS = new Set([
+  "edit_file", "restore_backup", "safe_apply", "confirm_apply", "create_upload_link",
+  "manage_plugin", "schedule_command", "cancel_scheduled_command", "schedule_restart",
+  "cancel_restart", "spark_profiler", "create_archive", "extract_archive",
+]);
 
 const STALE_SESSION_STATUSES = new Set([400, 401, 404, 410]);
 const STALE_SESSION_PATTERNS = [
